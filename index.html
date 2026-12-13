@@ -50,6 +50,7 @@ button{font:inherit;cursor:pointer}
 .btn.danger{color:var(--ng)}
 .btn.smallbtn{width:auto;display:inline-block;padding:10px 16px;margin:6px 6px 0 0;font-size:.92rem}
 label{display:block;font-weight:700;margin:16px 0 6px}
+select{width:100%;font:inherit;font-size:1.1rem;padding:16px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
 input{width:100%;font:inherit;font-size:1.1rem;padding:16px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
 .suggest{border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-top:8px;background:var(--card)}
 .suggest div{padding:14px 16px;border-top:1px solid var(--line);cursor:pointer}
@@ -99,6 +100,19 @@ function computePortfolio(holdings,bycode){
   return {rows:rows,totalValue:totalValue,totalCost:totalCost,totalDiv:totalDiv,monthly:monthly,unknown:unknown,
     yieldCur:totalValue?totalDiv/totalValue*100:null,yoc:totalCost?totalDiv/totalCost*100:null};
 }
+var TAX_RATE=0.20315, FEE_RATE=0.001; // 譲渡益・配当の税率 / 手数料概算（売買代金の0.1%）
+function netProceeds(h,s){
+  // 売却手取り: 評価額 - 手数料概算 - 税金（課税口座で取得単価が入っている場合のみ）
+  var value=s.price?s.price*h.shares:null;
+  if(value==null)return null;
+  var fee=value*FEE_RATE, tax=0, taxed=false;
+  if(h.account!=="nisa"&&h.cost!=null&&h.cost>0){
+    var gain=value-h.cost*h.shares;
+    if(gain>0){tax=gain*TAX_RATE;taxed=true}
+  }
+  return {value:value,fee:fee,tax:tax,taxed:taxed,net:value-fee-tax};
+}
+function divAfterTax(div,account){return div==null?null:(account==="nisa"?div:div*(1-TAX_RATE))}
 function sellReasons(s){
   var r=[];
   if(s.quality!=null&&s.quality<50)r.push("品質スコアが低め（"+num(s.quality)+"点）");
@@ -106,12 +120,17 @@ function sellReasons(s){
   if(s.screen_b==="fail")r.push("財務チェック不合格");
   if(s.dps_cagr5!=null&&s.dps_cagr5<0)r.push("配当が減る傾向");
   if(s.dps!=null&&s.dps===0)r.push("無配");
+  if(s.situation&&s.situation.score!=null&&s.situation.score<40)r.push("情勢スコアが低め（"+num(s.situation.score)+"点）");
   return r;
 }
 function buyCandidates(items,heldCodes){
   return items.filter(function(s){
     return !heldCodes[s.code]&&s.screen_a==="pass"&&s.screen_b==="pass"&&(s.quality||0)>=85&&(s.yield||0)>=3.0&&(s.valuation||0)>=40&&s.price;
-  }).sort(function(a,b){return (b.quality+b.yield*3)-(a.quality+a.yield*3)}).slice(0,10);
+  }).sort(function(a,b){return buyRank(b)-buyRank(a)}).slice(0,10);
+}
+function buyRank(s){
+  var d=(s.situation&&s.situation.score!=null)?(s.situation.score-50)*0.3:0;
+  return s.quality+s.yield*3+d;
 }
 function proposals(holdings,bycode,items){
   var held={};holdings.forEach(function(h){held[h.code]=1});
@@ -122,12 +141,18 @@ function proposals(holdings,bycode,items){
   sells.forEach(function(sell){
     if(!sell.value||!buys.length)return;
     var buy=buys[0];
-    var shares=Math.max(100,Math.round(sell.value/buy.price/100)*100);
-    pairs.push({sell:sell,buy:buy,buyShares:shares,buyValue:buy.price*shares,buyDiv:(buy.dps||0)*shares,divDiff:(buy.dps||0)*shares-(sell.div||0)});
+    var np=netProceeds(sell.h,sell.s);
+    var shares=Math.floor(np.net/(buy.price*(1+FEE_RATE))/100)*100;
+    if(shares<100)return;
+    var buyDiv=(buy.dps||0)*shares;
+    var divDiff=divAfterTax(buyDiv,sell.h.account)-divAfterTax(sell.div||0,sell.h.account);
+    pairs.push({sell:sell,buy:buy,buyShares:shares,buyValue:buy.price*shares,buyDiv:buyDiv,
+      divDiff:divDiff,net:np.net,tax:np.tax,fee:np.fee,taxed:np.taxed,
+      leftover:np.net-buy.price*shares*(1+FEE_RATE)});
   });
   return {sells:sells,buys:buys.slice(0,3),pairs:pairs};
 }
-globalThis.FAM={computePortfolio:computePortfolio,proposals:proposals,divMonths:divMonths,sellReasons:sellReasons,buyCandidates:buyCandidates};
+globalThis.FAM={computePortfolio:computePortfolio,proposals:proposals,divMonths:divMonths,sellReasons:sellReasons,buyCandidates:buyCandidates,netProceeds:netProceeds,divAfterTax:divAfterTax,buyRank:buyRank};
 
 /* ---- 暗号化データの復号 ---- */
 function b64ToBytes(b){var bin=atob(b),a=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);return a}
@@ -223,7 +248,8 @@ function viewHold(h,p){
     '<div><div class="l">年間配当</div><div class="v">'+yen(r.div)+'</div></div>'+
     '<div><div class="l">株価（目安）</div><div class="v">'+(r.s.price?num(r.s.price)+"円":"—")+'</div></div>'+
     '<div><div class="l">1株配当（実績）</div><div class="v">'+(r.s.dps!=null?num(r.s.dps,1)+"円":"—")+'</div></div>'+
-    '<div><div class="l">利回り</div><div class="v">'+num(r.s.yield,2)+'%</div></div></div>'+
+    '<div><div class="l">利回り</div><div class="v">'+num(r.s.yield,2)+'%</div></div>'+
+    '<div><div class="l">口座</div><div class="v">'+(r.h.account==="nisa"?"NISA":"課税")+'</div></div></div>'+
     '<button class="btn smallbtn" data-edit="'+esc(r.h.code)+'">直す</button>'+
     '<button class="btn smallbtn danger" data-del="'+esc(r.h.code)+'">消す</button></div>';
   });
@@ -236,9 +262,16 @@ function viewEdit(h){
    '<label for="q">銘柄コード（4桁）か会社名</label><input id="q" type="text" inputmode="search" placeholder="例：7203 / トヨタ" autocomplete="off"><div id="suggest"></div><div id="picked" class="small" style="margin-top:8px"></div>')+
   '<label for="shares">株数</label><input id="shares" type="number" inputmode="numeric" placeholder="例：100" value="'+(cur?cur.shares:"")+'">'+
   '<label for="cost">買ったときの株価（1株あたり・円）※分からなければ空でOK</label><input id="cost" type="number" inputmode="decimal" placeholder="例：2500" value="'+(cur&&cur.cost?cur.cost:"")+'">'+
+  '<label for="account">口座の種類</label><select id="account"><option value="tax"'+(cur&&cur.account==="nisa"?"":" selected")+'>課税口座（特定・一般）</option><option value="nisa"'+(cur&&cur.account==="nisa"?" selected":"")+'>NISA口座（税金なし）</option></select>'+
   '<div class="err" id="err"></div>'+
   '<button class="btn primary" id="save">保存する</button>'+
   '<button class="btn" id="cancel">やめる</button></div>';
+}
+function situationLabel(v){return {treasure_candidate:"お宝候補",needs_review:"要確認",excluded:"除外",insufficient_data:"データ不足"}[v]||v}
+function situationWhy(sit){
+  var fails=(sit.items||[]).filter(function(i){return i.status==="fail"}).map(function(i){return i.label});
+  if(fails.length)return "気になる点："+fails.join("／");
+  return "予想の下方修正や悪材料の開示は確認されませんでした";
 }
 function viewProp(h){
   if(!h.length)return '<div class="card"><h2>入れ替え提案</h2><p>保有を入れると提案が出ます。</p><button class="btn primary" id="tohold">保有を入れる</button></div>';
@@ -247,7 +280,11 @@ function viewProp(h){
     pr.pairs.forEach(function(pair){
       html+='<div class="item"><div class="pair"><div class="side"><div class="tag">売り候補</div><b>'+esc(pair.sell.s.name)+'</b><div class="small">'+num(pair.sell.h.shares)+'株・'+yen(pair.sell.value)+'<br>年間配当 '+yen(pair.sell.div)+'</div></div>'+
       '<div class="arrow">→</div><div class="side"><div class="tag">買い候補</div><b>'+esc(pair.buy.name)+'</b><div class="small">'+num(pair.buyShares)+'株・約'+yen(pair.buyValue)+'<br>年間配当 約'+yen(pair.buyDiv)+'</div></div></div>'+
-      '<p class="small">理由：'+esc(pair.sell.reasons.join("／"))+'<br>配当の変化：'+(pair.divDiff>=0?"+":"")+yen(pair.divDiff)+'／年（目安）</p></div>';
+      '<p class="small">理由：'+esc(pair.sell.reasons.join("／"))+'<br>'+
+      '売った手取り：約'+yen(pair.net)+'（手数料概算 '+yen(pair.fee)+(pair.sell.h.account==="nisa"?'、NISAのため税金なし':pair.taxed?'、税金 約'+yen(pair.tax):'、取得単価が未入力のため税金は引いていません')+'）<br>'+
+      '配当の変化（税引き後）：'+(pair.divDiff>=0?"+":"")+yen(pair.divDiff)+'／年（目安）'+
+      (pair.buy.situation&&pair.buy.situation.score!=null?'<br>買い候補の情勢スコア：'+num(pair.buy.situation.score)+'点（'+esc(situationLabel(pair.buy.situation.verdict))+'）':'')+
+      '</p></div>';
     });
   }else html+='<div class="card"><p>今の保有に、はっきりした売り候補はありません。</p></div>';
   if(pr.buys.length){
@@ -255,8 +292,10 @@ function viewProp(h){
       return '<div class="item" style="margin-bottom:10px"><div class="name">'+esc(s.name)+'<span class="code">'+esc(s.code)+'</span></div>'+
       '<div class="grid"><div><div class="l">株価（目安）</div><div class="v">'+num(s.price)+'円</div></div>'+
       '<div><div class="l">利回り</div><div class="v">'+num(s.yield,2)+'%</div></div>'+
-      '<div><div class="l">品質</div><div class="v">'+num(s.quality)+'点</div></div></div></div>';
-    }).join("")+'<p class="small">条件：配当の質・財務チェック合格、品質85点以上、利回り3%以上、割安度が妥当以上。採点は毎晩、その日の終値で更新されます。</p></div>';
+      '<div><div class="l">品質</div><div class="v">'+num(s.quality)+'点</div></div>'+
+      '<div><div class="l">情勢スコア</div><div class="v">'+(s.situation&&s.situation.score!=null?num(s.situation.score)+"点":"—")+'</div></div></div>'+
+      (s.situation&&s.situation.score!=null?'<p class="small">'+esc(situationLabel(s.situation.verdict))+'：'+esc(situationWhy(s.situation))+'</p>':"")+'</div>';
+    }).join("")+'<p class="small">条件：配当の質・財務チェック合格、品質85点以上、利回り3%以上、割安度が妥当以上。順位には情勢スコア（下落の理由が会社固有か市場全体か）も反映しています。採点は毎晩、その日の終値で更新されます。</p></div>';
   }
   return html+noteHtml();
 }
@@ -292,7 +331,8 @@ function bind(h){
     if(!shares||shares<=0){err.textContent="株数を入れてください。";return}
     var costV=document.getElementById("cost").value,cost=costV?parseFloat(costV):null;
     var list=loadHoldings().filter(function(x){return x.code!==code});
-    list.push({code:code,shares:shares,cost:cost});
+    var account=document.getElementById("account").value;
+    list.push({code:code,shares:shares,cost:cost,account:account});
     saveHoldings(list);EDIT=null;TAB="hold";render();
   };
 }
