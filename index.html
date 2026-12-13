@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>配当株メモ</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#1b2a4a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="配当株メモ">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+:root{--ink:#1a2332;--muted:#5b6b82;--bg:#eef1f6;--card:#fff;--sub:#f5f7fb;--navy:#1b2a4a;--accent:#d9a933;--line:#d8dee9;--ok:#2e7d32;--ng:#c62828;--bar:#2b3f6b;--bar-now:#d9a933}
+@media (prefers-color-scheme:dark){:root{--ink:#e6ebf3;--muted:#9aa8bd;--bg:#0f1626;--card:#18233a;--sub:#1e2a44;--line:#2a3854;--bar:#5d78b3}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{font-size:19px;-webkit-text-size-adjust:100%}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;background:var(--bg);color:var(--ink);line-height:1.55;padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;z-index:20;background:var(--navy);color:#fff;padding:calc(12px + env(safe-area-inset-top)) 16px 12px;display:flex;align-items:center;gap:10px}
+header .ttl{font-size:1.15rem;font-weight:800}
+header .sub{font-size:.72rem;color:#c8d2e4;margin-left:auto;text-align:right}
+main{max-width:720px;margin:0 auto;padding:16px 14px 24px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:16px}
+h2{font-size:1.1rem;margin:0 0 12px}
+.small{font-size:.82rem;color:var(--muted)}
+.metrics{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.metric{background:var(--sub);border-radius:14px;padding:14px}
+.metric .l{font-size:.82rem;color:var(--muted)}
+.metric .v{font-size:1.35rem;font-weight:800;margin-top:2px;font-variant-numeric:tabular-nums}
+.metric.big{grid-column:1/-1}.metric.big .v{font-size:1.8rem}
+.mchart{display:flex;align-items:flex-end;gap:4px;height:180px;padding-top:22px}
+.mcol{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;min-width:0}
+.mcol .val{font-size:.6rem;color:var(--muted);white-space:nowrap;margin-bottom:2px}
+.mcol .bar{width:100%;max-width:32px;background:var(--bar);border-radius:5px 5px 2px 2px}
+.mcol.now .bar{background:var(--bar-now)}
+.mcol .m{font-size:.72rem;color:var(--muted);margin-top:4px}
+.item{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:12px}
+.item .name{font-weight:800;font-size:1.05rem}
+.item .code{color:var(--muted);font-size:.82rem;margin-left:6px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px 12px;margin-top:10px}
+.grid .l{font-size:.72rem;color:var(--muted)}
+.grid .v{font-weight:700;font-variant-numeric:tabular-nums}
+button{font:inherit;cursor:pointer}
+.btn{display:block;width:100%;padding:17px 16px;margin:12px 0;border-radius:14px;border:1px solid var(--line);background:var(--card);font-size:1.05rem;font-weight:700;color:var(--ink);text-align:center}
+.btn.primary{background:var(--navy);color:#fff;border-color:var(--navy)}
+.btn.danger{color:var(--ng)}
+.btn.smallbtn{width:auto;display:inline-block;padding:10px 16px;margin:6px 6px 0 0;font-size:.92rem}
+label{display:block;font-weight:700;margin:16px 0 6px}
+input{width:100%;font:inherit;font-size:1.1rem;padding:16px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.suggest{border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-top:8px;background:var(--card)}
+.suggest div{padding:14px 16px;border-top:1px solid var(--line);cursor:pointer}
+.suggest div:first-child{border-top:0}
+.err{color:var(--ng);min-height:1.4em;margin-top:8px;font-weight:700}
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--card);border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom)}
+.tabs button{flex:1;border:0;background:transparent;padding:14px 4px 12px;font-size:1rem;font-weight:700;color:var(--muted)}
+.tabs button.on{color:var(--ink);box-shadow:inset 0 3px 0 var(--accent)}
+.screen{min-height:100vh;display:flex;flex-direction:column;justify-content:center;padding:24px 20px;max-width:480px;margin:0 auto}
+.screen img{width:88px;height:88px;margin:0 auto 16px;display:block}
+.screen h1{font-size:1.35rem;text-align:center;margin:0 0 8px}
+.badge{display:inline-block;font-size:.72rem;font-weight:700;padding:2px 9px;border-radius:999px;background:var(--sub);color:var(--muted);margin-right:4px}
+.note{background:#fff4d6;color:#7a5200;border-radius:12px;padding:12px 14px;font-size:.88rem;margin-bottom:14px}
+@media (prefers-color-scheme:dark){.note{background:#3d3218;color:#f2c95b}}
+.pair{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:stretch;margin-top:10px}
+.side{background:var(--sub);border-radius:12px;padding:12px}
+.side .tag{font-size:.75rem;font-weight:800}
+.arrow{align-self:center;font-size:1.3rem;color:var(--muted)}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+"use strict";
+var KEY_LS="fam_key_v1", HOLD_LS="fam_holdings_v1";
+var DATA=null, BYCODE={}, TAB="top", EDIT=null; // EDIT: code or "new"
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function yen(v){if(v==null||!isFinite(v))return"—";return Math.round(v).toLocaleString("ja-JP")+"円"}
+function num(v,d){if(v==null||!isFinite(v))return"—";return Number(v).toLocaleString("ja-JP",{maximumFractionDigits:d==null?0:d,minimumFractionDigits:d==null?0:d})}
+function divMonths(fyend){if(!fyend)return[];return [((fyend+2)%12)+1,((fyend+8)%12)+1]} // 決算月+3, 中間+3（推定）
+function loadHoldings(){try{var h=JSON.parse(localStorage.getItem(HOLD_LS)||"[]");return Array.isArray(h)?h:[]}catch(e){return[]}}
+function saveHoldings(h){try{localStorage.setItem(HOLD_LS,JSON.stringify(h))}catch(e){}}
+function computePortfolio(holdings,bycode){
+  var rows=[],totalValue=0,totalCost=0,totalDiv=0,monthly=Array(12).fill(0),unknown=0;
+  holdings.forEach(function(h){
+    var s=bycode[h.code]||{code:h.code,name:h.code};
+    var value=(s.price!=null)?s.price*h.shares:null;
+    var cost=(h.cost!=null&&h.cost>0)?h.cost*h.shares:null;
+    var div=(s.dps!=null)?s.dps*h.shares:null;
+    if(value!=null)totalValue+=value; else unknown++;
+    if(cost!=null)totalCost+=cost;
+    if(div!=null){totalDiv+=div;var ms=divMonths(s.fyend);if(ms.length)ms.forEach(function(m){monthly[m-1]+=div/ms.length})}
+    rows.push({h:h,s:s,value:value,cost:cost,div:div,
+      yoc:(div!=null&&cost)?div/cost*100:null,
+      gain:(value!=null&&cost)?value-cost:null});
+  });
+  return {rows:rows,totalValue:totalValue,totalCost:totalCost,totalDiv:totalDiv,monthly:monthly,unknown:unknown,
+    yieldCur:totalValue?totalDiv/totalValue*100:null,yoc:totalCost?totalDiv/totalCost*100:null};
+}
+function sellReasons(s){
+  var r=[];
+  if(s.quality!=null&&s.quality<50)r.push("品質スコアが低め（"+num(s.quality)+"点）");
+  if(s.screen_a==="fail")r.push("配当の質チェック不合格");
+  if(s.screen_b==="fail")r.push("財務チェック不合格");
+  if(s.dps_cagr5!=null&&s.dps_cagr5<0)r.push("配当が減る傾向");
+  if(s.dps!=null&&s.dps===0)r.push("無配");
+  return r;
+}
+function buyCandidates(items,heldCodes){
+  return items.filter(function(s){
+    return !heldCodes[s.code]&&s.screen_a==="pass"&&s.screen_b==="pass"&&(s.quality||0)>=85&&(s.yield||0)>=3.0&&(s.valuation||0)>=40&&s.price;
+  }).sort(function(a,b){return (b.quality+b.yield*3)-(a.quality+a.yield*3)}).slice(0,10);
+}
+function proposals(holdings,bycode,items){
+  var held={};holdings.forEach(function(h){held[h.code]=1});
+  var sells=holdings.map(function(h){var s=bycode[h.code]||{code:h.code,name:h.code};return{h:h,s:s,reasons:sellReasons(s),value:s.price?s.price*h.shares:null,div:s.dps!=null?s.dps*h.shares:null}})
+    .filter(function(x){return x.reasons.length>=2||(x.s.quality!=null&&x.s.quality<40)});
+  var buys=buyCandidates(items,held);
+  var pairs=[];
+  sells.forEach(function(sell){
+    if(!sell.value||!buys.length)return;
+    var buy=buys[0];
+    var shares=Math.max(100,Math.round(sell.value/buy.price/100)*100);
+    pairs.push({sell:sell,buy:buy,buyShares:shares,buyValue:buy.price*shares,buyDiv:(buy.dps||0)*shares,divDiff:(buy.dps||0)*shares-(sell.div||0)});
+  });
+  return {sells:sells,buys:buys.slice(0,3),pairs:pairs};
+}
+globalThis.FAM={computePortfolio:computePortfolio,proposals:proposals,divMonths:divMonths,sellReasons:sellReasons,buyCandidates:buyCandidates};
+
+/* ---- 暗号化データの復号 ---- */
+function b64ToBytes(b){var bin=atob(b),a=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);return a}
+function keyTextToBytes(t){t=String(t||"").trim().replace(/-/g,"+").replace(/_/g,"/");while(t.length%4)t+="=";try{var b=b64ToBytes(t);return b.length===32?b:null}catch(e){return null}}
+function decrypt(keyBytes,enc){
+  return crypto.subtle.importKey("raw",keyBytes,{name:"AES-GCM"},false,["decrypt"]).then(function(k){
+    return crypto.subtle.decrypt({name:"AES-GCM",iv:b64ToBytes(enc.iv)},k,b64ToBytes(enc.ct));
+  }).then(function(buf){return JSON.parse(new TextDecoder().decode(buf))});
+}
+function app(){return document.getElementById("app")}
+function showKey(msg){
+  app().innerHTML='<div class="screen"><img src="icon-192.png" alt=""><h1>配当株メモ</h1>'+
+  '<p class="small" style="text-align:center">最初に、渡されたキーを貼り付けてください。<br>次からは自動で開きます。</p>'+
+  '<label for="key">キー</label><input id="key" type="password" autocomplete="off" placeholder="キーを貼り付け">'+
+  '<div class="err" id="err">'+esc(msg||"")+'</div>'+
+  '<button class="btn primary" id="go">開く</button></div>';
+  document.getElementById("go").onclick=function(){
+    var t=document.getElementById("key").value,kb=keyTextToBytes(t);
+    if(!kb){document.getElementById("err").textContent="キーの形式が違います。もう一度貼り付けてください。";return}
+    start(kb,t);
+  };
+}
+function start(kb,keyText){
+  fetch("data.enc.json",{cache:"no-store"}).then(function(r){if(!r.ok)throw new Error("fetch");return r.json()})
+  .then(function(enc){return decrypt(kb,enc).then(function(d){return{d:d,enc:enc}})})
+  .then(function(x){
+    DATA=x.d;DATA.updated_at=x.enc.updated_at;BYCODE={};
+    DATA.items.forEach(function(s){BYCODE[s.code]=s});
+    if(keyText){try{localStorage.setItem(KEY_LS,keyText.trim())}catch(e){}}
+    render();
+    // 日次更新される株価ファイルがあれば取り込んで再描画。失敗時は同梱価格のまま。
+    return fetch("prices.enc.json",{cache:"no-store"})
+      .then(function(r){if(!r.ok)throw new Error("no prices");return r.json()})
+      .then(function(enc){return decrypt(kb,enc)})
+      .then(function(p){
+        if(!p||p.kind!=="family_prices"||!p.prices)return;
+        DATA.items.forEach(function(s){
+          var pr=p.prices[s.code];
+          if(pr!=null&&pr>0){s.price=pr;s.yield=(s.dps!=null)?s.dps/pr*100:s.yield}
+        });
+        DATA.price_as_of=p.price_as_of;DATA.price_fetched_at=p.fetched_at;
+        render();
+      }).catch(function(){});
+  }).catch(function(){showKey("キーが違うか、データが読めませんでした。")});
+}
+function header(){
+  if(DATA&&DATA.price_as_of){
+    var p=String(DATA.price_as_of).split("-");
+    var label=p.length===3?(Number(p[1])+"月"+Number(p[2])+"日")+"の株価":DATA.price_as_of+"の株価";
+    return '<header><div class="ttl">配当株メモ</div><div class="sub">'+esc(label)+'<br>（直近の営業日）</div></header>';
+  }
+  var d=DATA&&DATA.data_as_of?DATA.data_as_of.price_yield:"";
+  var dt=d?String(d).slice(0,10):"";
+  return '<header><div class="ttl">配当株メモ</div><div class="sub">株価・配当データ<br>'+esc(dt)+' 時点の目安</div></header>';
+}
+function tabs(){
+  function b(id,label){return '<button data-tab="'+id+'" class="'+(TAB===id?"on":"")+'">'+label+'</button>'}
+  return '<nav class="tabs">'+b("top","まとめ")+b("hold","保有")+b("prop","提案")+'</nav>';
+}
+function render(){
+  var h=loadHoldings(),p=computePortfolio(h,BYCODE),html=header()+"<main>";
+  if(TAB==="top")html+=viewTop(h,p);
+  else if(TAB==="hold")html+=EDIT?viewEdit(h):viewHold(h,p);
+  else html+=viewProp(h);
+  html+="</main>"+tabs();
+  app().innerHTML=html;
+  Array.prototype.forEach.call(document.querySelectorAll("[data-tab]"),function(el){el.onclick=function(){TAB=el.getAttribute("data-tab");EDIT=null;render()}});
+  bind(h);
+}
+function viewTop(h,p){
+  if(!h.length)return '<div class="card"><h2>はじめに</h2><p>「保有」タブから、持っている株を入れてください。<br>銘柄コード（4桁）と株数だけで大丈夫です。</p><button class="btn primary" id="tohold">保有を入れる</button></div>'+noteHtml();
+  var now=new Date().getMonth(),max=Math.max.apply(null,p.monthly.concat([1]));
+  var bars=p.monthly.map(function(v,i){
+    return '<div class="mcol'+(i===now?" now":"")+'"><div class="val">'+(v?num(v/10000,1)+"万":"")+'</div><div class="bar" style="height:'+Math.max(2,v/max*120)+'px"></div><div class="m">'+(i+1)+'月</div></div>';
+  }).join("");
+  return '<div class="card"><h2>まとめ</h2><div class="metrics">'+
+   '<div class="metric big"><div class="l">資産総額（評価額）</div><div class="v">'+yen(p.totalValue)+'</div></div>'+
+   '<div class="metric"><div class="l">年間配当（目安）</div><div class="v">'+yen(p.totalDiv)+'</div></div>'+
+   '<div class="metric"><div class="l">配当利回り</div><div class="v">'+num(p.yieldCur,2)+'%</div></div>'+
+   '<div class="metric"><div class="l">取得額</div><div class="v">'+yen(p.totalCost||null)+'</div></div>'+
+   '<div class="metric"><div class="l">取得額に対する利回り</div><div class="v">'+num(p.yoc,2)+'%</div></div>'+
+   '</div>'+(p.unknown?'<p class="small">※ 株価データが無い銘柄が'+p.unknown+'件あり、資産総額に入っていません。</p>':"")+'</div>'+
+   '<div class="card"><h2>月ごとの配当（目安）</h2><div class="mchart">'+bars+'</div><p class="small">配当月は決算月から推定しています（年2回・半額ずつ）。</p></div>'+noteHtml();
+}
+function noteHtml(){return '<div class="note">株価は直近の営業日の終値（画面上部の日付）です。配当は実績にもとづく目安で、実際の配当とは違うことがあります。売買の判断はご自身でお願いします。</div>'}
+function viewHold(h,p){
+  var html='<button class="btn primary" id="add">＋ 株を追加する</button>';
+  if(!h.length)html+='<div class="card"><p>まだ保有がありません。「株を追加する」から入れてください。</p></div>';
+  p.rows.forEach(function(r){
+    html+='<div class="item"><div class="name">'+esc(r.s.name)+'<span class="code">'+esc(r.h.code)+'</span></div>'+
+    '<div class="grid"><div><div class="l">株数</div><div class="v">'+num(r.h.shares)+'株</div></div>'+
+    '<div><div class="l">評価額</div><div class="v">'+yen(r.value)+'</div></div>'+
+    '<div><div class="l">年間配当</div><div class="v">'+yen(r.div)+'</div></div>'+
+    '<div><div class="l">株価（目安）</div><div class="v">'+(r.s.price?num(r.s.price)+"円":"—")+'</div></div>'+
+    '<div><div class="l">1株配当（実績）</div><div class="v">'+(r.s.dps!=null?num(r.s.dps,1)+"円":"—")+'</div></div>'+
+    '<div><div class="l">利回り</div><div class="v">'+num(r.s.yield,2)+'%</div></div></div>'+
+    '<button class="btn smallbtn" data-edit="'+esc(r.h.code)+'">直す</button>'+
+    '<button class="btn smallbtn danger" data-del="'+esc(r.h.code)+'">消す</button></div>';
+  });
+  return html;
+}
+function viewEdit(h){
+  var cur=EDIT==="new"?null:h.filter(function(x){return x.code===EDIT})[0];
+  return '<div class="card"><h2>'+(cur?"保有を直す":"株を追加する")+'</h2>'+
+  (cur?'<p><b>'+esc((BYCODE[cur.code]||{}).name||cur.code)+'</b>（'+esc(cur.code)+'）</p>':
+   '<label for="q">銘柄コード（4桁）か会社名</label><input id="q" type="text" inputmode="search" placeholder="例：7203 / トヨタ" autocomplete="off"><div id="suggest"></div><div id="picked" class="small" style="margin-top:8px"></div>')+
+  '<label for="shares">株数</label><input id="shares" type="number" inputmode="numeric" placeholder="例：100" value="'+(cur?cur.shares:"")+'">'+
+  '<label for="cost">買ったときの株価（1株あたり・円）※分からなければ空でOK</label><input id="cost" type="number" inputmode="decimal" placeholder="例：2500" value="'+(cur&&cur.cost?cur.cost:"")+'">'+
+  '<div class="err" id="err"></div>'+
+  '<button class="btn primary" id="save">保存する</button>'+
+  '<button class="btn" id="cancel">やめる</button></div>';
+}
+function viewProp(h){
+  if(!h.length)return '<div class="card"><h2>入れ替え提案</h2><p>保有を入れると提案が出ます。</p><button class="btn primary" id="tohold">保有を入れる</button></div>';
+  var pr=proposals(h,BYCODE,DATA.items),html='<div class="card"><h2>入れ替え提案（簡易判定）</h2><p class="small">品質・財務・配当のチェックから機械的に出した目安です。必ずしも売買をおすすめするものではありません。</p></div>';
+  if(pr.pairs.length){
+    pr.pairs.forEach(function(pair){
+      html+='<div class="item"><div class="pair"><div class="side"><div class="tag">売り候補</div><b>'+esc(pair.sell.s.name)+'</b><div class="small">'+num(pair.sell.h.shares)+'株・'+yen(pair.sell.value)+'<br>年間配当 '+yen(pair.sell.div)+'</div></div>'+
+      '<div class="arrow">→</div><div class="side"><div class="tag">買い候補</div><b>'+esc(pair.buy.name)+'</b><div class="small">'+num(pair.buyShares)+'株・約'+yen(pair.buyValue)+'<br>年間配当 約'+yen(pair.buyDiv)+'</div></div></div>'+
+      '<p class="small">理由：'+esc(pair.sell.reasons.join("／"))+'<br>配当の変化：'+(pair.divDiff>=0?"+":"")+yen(pair.divDiff)+'／年（目安）</p></div>';
+    });
+  }else html+='<div class="card"><p>今の保有に、はっきりした売り候補はありません。</p></div>';
+  if(pr.buys.length){
+    html+='<div class="card"><h2>買い候補（新規）</h2>'+pr.buys.map(function(s){
+      return '<div class="item" style="margin-bottom:10px"><div class="name">'+esc(s.name)+'<span class="code">'+esc(s.code)+'</span></div>'+
+      '<div class="grid"><div><div class="l">株価（目安）</div><div class="v">'+num(s.price)+'円</div></div>'+
+      '<div><div class="l">利回り</div><div class="v">'+num(s.yield,2)+'%</div></div>'+
+      '<div><div class="l">品質</div><div class="v">'+num(s.quality)+'点</div></div></div></div>';
+    }).join("")+'<p class="small">条件：配当の質・財務チェック合格、品質85点以上、利回り3%以上、割安度が妥当以上（簡易判定）。</p></div>';
+  }
+  return html+noteHtml();
+}
+function bind(h){
+  var th=document.getElementById("tohold");if(th)th.onclick=function(){TAB="hold";render()};
+  var add=document.getElementById("add");if(add)add.onclick=function(){EDIT="new";render()};
+  Array.prototype.forEach.call(document.querySelectorAll("[data-edit]"),function(el){el.onclick=function(){EDIT=el.getAttribute("data-edit");render()}});
+  Array.prototype.forEach.call(document.querySelectorAll("[data-del]"),function(el){el.onclick=function(){
+    if(confirm("この保有を消しますか？")){saveHoldings(loadHoldings().filter(function(x){return x.code!==el.getAttribute("data-del")}));render()}
+  }});
+  var cancel=document.getElementById("cancel");if(cancel)cancel.onclick=function(){EDIT=null;render()};
+  var picked=null;
+  var q=document.getElementById("q");
+  if(q){
+    q.oninput=function(){
+      var v=q.value.trim(),box=document.getElementById("suggest");
+      if(!v){box.innerHTML="";return}
+      var hits=DATA.items.filter(function(s){return s.code.indexOf(v)===0||s.name.indexOf(v)>=0}).slice(0,8);
+      box.innerHTML=hits.length?'<div class="suggest">'+hits.map(function(s){return '<div data-pick="'+esc(s.code)+'"><b>'+esc(s.name)+'</b> <span class="small">'+esc(s.code)+(s.price?"・"+num(s.price)+"円":"")+'</span></div>'}).join("")+"</div>":'<p class="small">見つかりません。コードを確認してください。</p>';
+      Array.prototype.forEach.call(box.querySelectorAll("[data-pick]"),function(el){el.onclick=function(){
+        picked=el.getAttribute("data-pick");
+        document.getElementById("picked").textContent="選択中："+BYCODE[picked].name+"（"+picked+"）";
+        box.innerHTML="";
+      }});
+    };
+  }
+  var save=document.getElementById("save");
+  if(save)save.onclick=function(){
+    var err=document.getElementById("err");
+    var code=EDIT==="new"?picked:EDIT;
+    if(!code){err.textContent="銘柄を選んでください。";return}
+    var shares=parseFloat(document.getElementById("shares").value);
+    if(!shares||shares<=0){err.textContent="株数を入れてください。";return}
+    var costV=document.getElementById("cost").value,cost=costV?parseFloat(costV):null;
+    var list=loadHoldings().filter(function(x){return x.code!==code});
+    list.push({code:code,shares:shares,cost:cost});
+    saveHoldings(list);EDIT=null;TAB="hold";render();
+  };
+}
+if(typeof document!=="undefined"&&document.getElementById&&document.getElementById("app")){
+  var saved=null;try{saved=localStorage.getItem(KEY_LS)}catch(e){}
+  var kb=saved?keyTextToBytes(saved):null;
+  if(kb)start(kb,null);else showKey("");
+}
+</script>
+</body>
+</html>
