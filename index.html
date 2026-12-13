@@ -242,7 +242,7 @@ function viewEdit(h){
 }
 function viewProp(h){
   if(!h.length)return '<div class="card"><h2>入れ替え提案</h2><p>保有を入れると提案が出ます。</p><button class="btn primary" id="tohold">保有を入れる</button></div>';
-  var pr=proposals(h,BYCODE,DATA.items),html='<div class="card"><h2>入れ替え提案（簡易判定）</h2><p class="small">品質・財務・配当のチェックから機械的に出した目安です。必ずしも売買をおすすめするものではありません。</p></div>';
+  var pr=proposals(h,BYCODE,DATA.items),html='<div class="card"><h2>入れ替え提案（毎晩採点）</h2><p class="small">全銘柄を毎晩採点した品質・財務・配当のチェックから機械的に出した目安です。必ずしも売買をおすすめするものではありません。</p></div>';
   if(pr.pairs.length){
     pr.pairs.forEach(function(pair){
       html+='<div class="item"><div class="pair"><div class="side"><div class="tag">売り候補</div><b>'+esc(pair.sell.s.name)+'</b><div class="small">'+num(pair.sell.h.shares)+'株・'+yen(pair.sell.value)+'<br>年間配当 '+yen(pair.sell.div)+'</div></div>'+
@@ -256,7 +256,7 @@ function viewProp(h){
       '<div class="grid"><div><div class="l">株価（目安）</div><div class="v">'+num(s.price)+'円</div></div>'+
       '<div><div class="l">利回り</div><div class="v">'+num(s.yield,2)+'%</div></div>'+
       '<div><div class="l">品質</div><div class="v">'+num(s.quality)+'点</div></div></div></div>';
-    }).join("")+'<p class="small">条件：配当の質・財務チェック合格、品質85点以上、利回り3%以上、割安度が妥当以上（簡易判定）。</p></div>';
+    }).join("")+'<p class="small">条件：配当の質・財務チェック合格、品質85点以上、利回り3%以上、割安度が妥当以上。採点は毎晩、その日の終値で更新されます。</p></div>';
   }
   return html+noteHtml();
 }
