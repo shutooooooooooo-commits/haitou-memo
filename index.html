@@ -63,6 +63,7 @@ input{width:100%;font:inherit;font-size:1.1rem;padding:16px;border-radius:14px;b
 .screen img{width:88px;height:88px;margin:0 auto 16px;display:block}
 .screen h1{font-size:1.35rem;text-align:center;margin:0 0 8px}
 .badge{display:inline-block;font-size:.72rem;font-weight:700;padding:2px 9px;border-radius:999px;background:var(--sub);color:var(--muted);margin-right:4px}
+.badge.ok{background:#e3f2e6;color:#1c6b34}.badge.warn{background:#fdf0d8;color:#8a5a00}
 .note{background:#fff4d6;color:#7a5200;border-radius:12px;padding:12px 14px;font-size:.88rem;margin-bottom:14px}
 @media (prefers-color-scheme:dark){.note{background:#3d3218;color:#f2c95b}}
 .pair{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:stretch;margin-top:10px}
@@ -161,6 +162,31 @@ function buyRank(s){
   var d=(s.situation&&s.situation.score!=null)?(s.situation.score-50)*0.3:0;
   return s.quality+s.yield*3+d;
 }
+/* 新規買いおすすめランキング (2026-12-16): 本人版と同じ採点。
+   上位でも厳格ゲート未通過は「見送り」と理由を表示する。 */
+function buyRanking(items,heldCodes){
+  function sp(st){return st==="pass"?7.5:st==="unscored"?2.5:0}
+  var out=[];
+  items.forEach(function(s){
+    if(heldCodes[s.code]||s.quality==null||s.yield==null||!s.price)return;
+    var yp=Math.min(s.yield,5)/5*20,penalty=0;
+    if(s.yield>6){penalty=Math.min(15,(s.yield-6)*5);yp-=penalty}
+    var score=s.quality/100*40+yp+(s.valuation!=null?s.valuation/100*15:0)
+      +sp(s.screen_a)+sp(s.screen_b)
+      +((s.situation&&s.situation.score!=null)?s.situation.score/100*10:5);
+    var reasons=[];
+    if(s.screen_a!=="pass")reasons.push("配当の質チェック（A）が合格でない");
+    if(s.screen_b!=="pass")reasons.push("財務チェック（B）が合格でない");
+    if(s.quality<85)reasons.push("品質"+num(s.quality)+"点が85点未満");
+    if(s.yield<3)reasons.push("利回り"+num(s.yield,2)+"%が3.0%未満");
+    if(s.valuation==null)reasons.push("割安度が未算出");
+    else if(s.valuation<40)reasons.push("割安度"+num(s.valuation)+"が妥当水準（40）未満");
+    if(penalty>0)reasons.push("利回り"+num(s.yield,2)+"%は高すぎて減配・業績悪化の疑い");
+    out.push({s:s,score:Math.round(score*10)/10,buyable:!reasons.length,reasons:reasons});
+  });
+  out.sort(function(a,b){return b.score-a.score});
+  return out.slice(0,30);
+}
 function proposals(holdings,bycode,items){
   var held={};holdings.forEach(function(h){held[h.code]=1});
   var sells=holdings.map(function(h){var s=bycode[h.code]||{code:h.code,name:h.code};return{h:h,s:s,reasons:sellReasons(s),value:s.price?s.price*h.shares:null,div:s.dps!=null?s.dps*h.shares:null}})
@@ -181,7 +207,7 @@ function proposals(holdings,bycode,items){
   });
   return {sells:sells,buys:buys.slice(0,3),pairs:pairs};
 }
-globalThis.FAM={computePortfolio:computePortfolio,proposals:proposals,divMonths:divMonths,sellReasons:sellReasons,buyCandidates:buyCandidates,netProceeds:netProceeds,divAfterTax:divAfterTax,buyRank:buyRank,yutaiValue:yutaiValue,sectorAgg:sectorAgg,calendarInfo:calendarInfo,rightsMonths:rightsMonths};
+globalThis.FAM={computePortfolio:computePortfolio,proposals:proposals,divMonths:divMonths,sellReasons:sellReasons,buyCandidates:buyCandidates,netProceeds:netProceeds,divAfterTax:divAfterTax,buyRank:buyRank,buyRanking:buyRanking,yutaiValue:yutaiValue,sectorAgg:sectorAgg,calendarInfo:calendarInfo,rightsMonths:rightsMonths};
 
 /* ---- 暗号化データの復号 ---- */
 function b64ToBytes(b){var bin=atob(b),a=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);return a}
@@ -328,8 +354,20 @@ function situationWhy(sit){
   if(fails.length)return "気になる点："+fails.join("／");
   return "予想の下方修正や悪材料の開示は確認されませんでした";
 }
+function rankingHtml(h){
+  var held={};h.forEach(function(x){held[x.code]=1});
+  var rank=buyRanking(DATA.items,held);
+  if(!rank.length)return "";
+  return '<div class="card"><h2>新規買い おすすめランキング</h2><p class="small">全銘柄を総合スコア（品質・利回り・割安度・チェック・情勢）で順位付け。「買い可」は配当の質・財務チェック合格、品質85点以上、利回り3.0%以上、割安度が妥当以上の全てを満たす銘柄だけです。上位でも条件を満たさない銘柄は見送りです。</p>'+
+  rank.map(function(r,i){
+    var s=r.s;
+    return '<div class="item" style="margin-bottom:10px"><div class="name">'+(i+1)+'位 '+esc(s.name)+'<span class="code">'+esc(s.code)+'</span> '+(r.buyable?'<span class="badge ok">買い可</span>':'<span class="badge warn">見送り</span>')+'<span style="float:right"><b>'+num(r.score)+'</b>点</span></div>'+
+    '<div class="small">株価 '+num(s.price)+'円・利回り '+num(s.yield,2)+'%・品質 '+num(s.quality)+'点・割安度 '+(s.valuation!=null?num(s.valuation):"—")+(s.situation&&s.situation.score!=null?'・情勢 '+num(s.situation.score)+'点':'')+'・100株 約'+yen(s.price*100)+'</div>'+
+    (!r.buyable?'<p class="small">見送り理由：'+esc(r.reasons.join("／"))+'</p>':"")+'</div>';
+  }).join("")+'</div>';
+}
 function viewProp(h){
-  if(!h.length)return '<div class="card"><h2>入れ替え提案</h2><p>保有を入れると提案が出ます。</p><button class="btn primary" id="tohold">保有を入れる</button></div>';
+  if(!h.length)return '<div class="card"><h2>入れ替え提案</h2><p>保有を入れると提案が出ます。</p><button class="btn primary" id="tohold">保有を入れる</button></div>'+rankingHtml(h)+noteHtml();
   var pr=proposals(h,BYCODE,DATA.items),html='<div class="card"><h2>入れ替え提案（毎晩採点）</h2><p class="small">全銘柄を毎晩採点した品質・財務・配当のチェックから機械的に出した目安です。必ずしも売買をおすすめするものではありません。</p></div>';
   if(pr.pairs.length){
     pr.pairs.forEach(function(pair){
@@ -352,7 +390,7 @@ function viewProp(h){
       (s.situation&&s.situation.score!=null?'<p class="small">'+esc(situationLabel(s.situation.verdict))+'：'+esc(situationWhy(s.situation))+'</p>':"")+'</div>';
     }).join("")+'<p class="small">条件：配当の質・財務チェック合格、品質85点以上、利回り3%以上、割安度が妥当以上。順位には情勢スコア（下落の理由が会社固有か市場全体か）も反映しています。採点は毎晩、その日の終値で更新されます。</p></div>';
   }
-  return html+noteHtml();
+  return html+rankingHtml(h)+noteHtml();
 }
 function bind(h){
   var th=document.getElementById("tohold");if(th)th.onclick=function(){TAB="hold";render()};
