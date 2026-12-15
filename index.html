@@ -155,34 +155,74 @@ function sellReasons(s){
 }
 function buyCandidates(items,heldCodes){
   return items.filter(function(s){
-    return !heldCodes[s.code]&&s.screen_a==="pass"&&s.screen_b==="pass"&&(s.quality||0)>=85&&(s.yield||0)>=3.0&&(s.valuation||0)>=40&&s.price;
+    return !heldCodes[s.code]&&s.screen_a==="pass"&&s.screen_b==="pass"&&(s.quality||0)>=85
+      &&s.forecast_yield!=null&&s.forecast_yield>=3.0&&(s.valuation||0)>=40&&s.price
+      &&s.avg_trading_value_20d!=null&&s.avg_trading_value_20d>=50000000
+      &&!(s.forecast_net_change_pct!=null&&s.forecast_net_change_pct<=-5)
+      &&!(s.forecast_op_change_pct!=null&&s.forecast_op_change_pct<0);
   }).sort(function(a,b){return buyRank(b)-buyRank(a)}).slice(0,10);
 }
 function buyRank(s){
   var d=(s.situation&&s.situation.score!=null)?(s.situation.score-50)*0.3:0;
-  return s.quality+s.yield*3+d;
+  return s.quality+(s.forecast_yield!=null?s.forecast_yield:s.yield)*3+d;
 }
 /* 新規買いおすすめランキング (2026-12-16): 本人版と同じ採点。
+   利回りは予想DPSベース。流動性・高値圏・減益予想を反映し、
    上位でも厳格ゲート未通過は「見送り」と理由を表示する。 */
+function liquidityJa(v){
+  if(v==null)return "未確認";
+  if(v>=100000000)return "約"+num(v/100000000,1)+"億円/日";
+  return "約"+num(v/10000,0)+"万円/日";
+}
 function buyRanking(items,heldCodes){
   function sp(st){return st==="pass"?7.5:st==="unscored"?2.5:0}
   var out=[];
   items.forEach(function(s){
     if(heldCodes[s.code]||s.quality==null||s.yield==null||!s.price)return;
-    var yp=Math.min(s.yield,5)/5*20,penalty=0;
-    if(s.yield>6){penalty=Math.min(15,(s.yield-6)*5);yp-=penalty}
+    var basis=s.forecast_yield!=null?"forecast":"actual";
+    var y=s.forecast_yield!=null?s.forecast_yield:s.yield;
+    var yp=Math.min(y,5)/5*20,penalty=0,reasons=[],warnings=[];
+    if(y>6){var spen=Math.min(15,(y-6)*5);penalty+=spen;yp-=spen;
+      reasons.push("利回り"+num(y,2)+"%は高すぎて減配・業績悪化の疑い")}
+    if(basis==="actual"){penalty+=3;
+      reasons.push("予想配当が未取得のため実績ベースの利回り（買い可にしない）")}
+    if(s.avg_trading_value_20d==null){penalty+=3;
+      reasons.push("流動性（売買代金）が未確認のため買い可にしない")}
+    else if(s.avg_trading_value_20d<50000000){
+      penalty+=s.avg_trading_value_20d<10000000?10:5;
+      reasons.push("流動性が低い（20日平均売買代金"+liquidityJa(s.avg_trading_value_20d)+"、基準約5000万円/日未満）")}
+    if(s.high52_dist_pct!=null&&s.high52_dist_pct>=-3){penalty+=4;
+      warnings.push("52週高値圏（高値から"+num(s.high52_dist_pct,1)+"%）で割高に注意")}
+    if(s.return_20d_pct!=null&&s.return_20d_pct>=15){penalty+=4;
+      warnings.push("直近20日で+"+num(s.return_20d_pct,1)+"%急騰、高値づかみに注意")}
+    if(s.forecast_net_change_pct!=null&&s.forecast_net_change_pct<=-5){
+      penalty+=Math.min(8,Math.abs(s.forecast_net_change_pct)/2);
+      reasons.push("純利益予想が前期比"+num(s.forecast_net_change_pct,1)+"%の減益予想")}
+    else if(s.forecast_net_change_pct!=null&&s.forecast_net_change_pct<0){
+      penalty+=2;warnings.push("純利益予想が前期比"+num(s.forecast_net_change_pct,1)+"%と小幅減益")}
+    if(s.forecast_op_change_pct!=null&&s.forecast_op_change_pct<0){
+      penalty+=Math.min(6,Math.abs(s.forecast_op_change_pct)/2+1);
+      reasons.push("営業利益予想が前期比"+num(s.forecast_op_change_pct,1)+"%の減益予想")}
+    if(s.special_dividend&&s.dps!=null){
+      warnings.push("前期実績配当"+num(s.dps,0)+"円には"+s.special_dividend+"が含まれる"
+        +(s.forecast_dps!=null?"（予想は"+num(s.forecast_dps,0)+"円）":""))}
+    else if(s.forecast_dps!=null&&s.dps&&s.forecast_dps<s.dps*0.95){
+      penalty+=3;
+      warnings.push("予想配当"+num(s.forecast_dps,0)+"円は前期実績"+num(s.dps,0)+"円より低い（減配予想）")}
+    if(s.revision_after_tanshin)
+      warnings.push("決算短信の後に業績・配当予想の修正開示あり（予想が古い可能性）");
     var score=s.quality/100*40+yp+(s.valuation!=null?s.valuation/100*15:0)
       +sp(s.screen_a)+sp(s.screen_b)
-      +((s.situation&&s.situation.score!=null)?s.situation.score/100*10:5);
-    var reasons=[];
+      +((s.situation&&s.situation.score!=null)?s.situation.score/100*10:5)
+      -(penalty-(y>6?Math.min(15,(y-6)*5):0));
     if(s.screen_a!=="pass")reasons.push("配当の質チェック（A）が合格でない");
     if(s.screen_b!=="pass")reasons.push("財務チェック（B）が合格でない");
     if(s.quality<85)reasons.push("品質"+num(s.quality)+"点が85点未満");
-    if(s.yield<3)reasons.push("利回り"+num(s.yield,2)+"%が3.0%未満");
+    if(y<3)reasons.push((basis==="forecast"?"予想":"実績")+"利回り"+num(y,2)+"%が3.0%未満");
     if(s.valuation==null)reasons.push("割安度が未算出");
     else if(s.valuation<40)reasons.push("割安度"+num(s.valuation)+"が妥当水準（40）未満");
-    if(penalty>0)reasons.push("利回り"+num(s.yield,2)+"%は高すぎて減配・業績悪化の疑い");
-    out.push({s:s,score:Math.round(score*10)/10,buyable:!reasons.length,reasons:reasons});
+    out.push({s:s,score:Math.round(score*10)/10,buyable:!reasons.length,
+      reasons:reasons,warnings:warnings,yieldUsed:y,yieldBasis:basis});
   });
   out.sort(function(a,b){return b.score-a.score});
   return out.slice(0,30);
@@ -358,12 +398,17 @@ function rankingHtml(h){
   var held={};h.forEach(function(x){held[x.code]=1});
   var rank=buyRanking(DATA.items,held);
   if(!rank.length)return "";
-  return '<div class="card"><h2>新規買い おすすめランキング</h2><p class="small">全銘柄を総合スコア（品質・利回り・割安度・チェック・情勢）で順位付け。「買い可」は配当の質・財務チェック合格、品質85点以上、利回り3.0%以上、割安度が妥当以上の全てを満たす銘柄だけです。上位でも条件を満たさない銘柄は見送りです。</p>'+
+  return '<div class="card"><h2>新規買い おすすめランキング</h2><p class="small">全銘柄を総合スコア（品質・予想利回り・割安度・チェック・情勢）で順位付け。利回りは会社の予想配当ベースです（記念・特別配当を含む実績では水増ししません）。「買い可」は配当の質・財務チェック合格、品質85点以上、予想利回り3.0%以上、割安度が妥当以上、売買代金が1日5,000万円以上、大きな減益予想なし、の全てを満たす銘柄だけです。上位でも条件を満たさない銘柄は見送りです。</p>'+
   rank.map(function(r,i){
     var s=r.s;
     return '<div class="item" style="margin-bottom:10px"><div class="name">'+(i+1)+'位 '+esc(s.name)+'<span class="code">'+esc(s.code)+'</span> '+(r.buyable?'<span class="badge ok">買い可</span>':'<span class="badge warn">見送り</span>')+'<span style="float:right"><b>'+num(r.score)+'</b>点</span></div>'+
-    '<div class="small">株価 '+num(s.price)+'円・利回り '+num(s.yield,2)+'%・品質 '+num(s.quality)+'点・割安度 '+(s.valuation!=null?num(s.valuation):"—")+(s.situation&&s.situation.score!=null?'・情勢 '+num(s.situation.score)+'点':'')+'・100株 約'+yen(s.price*100)+'</div>'+
-    (!r.buyable?'<p class="small">見送り理由：'+esc(r.reasons.join("／"))+'</p>':"")+'</div>';
+    '<div class="small">株価 '+num(s.price)+'円・'+(r.yieldBasis==="forecast"?'予想利回り ':'実績利回り（予想未取得）')+num(r.yieldUsed,2)+'%'
+    +(s.forecast_dps!=null?'（予想配当'+num(s.forecast_dps,0)+'円）':'')
+    +'・品質 '+num(s.quality)+'点・割安度 '+(s.valuation!=null?num(s.valuation):"—")
+    +(s.situation&&s.situation.score!=null?'・情勢 '+num(s.situation.score)+'点':'')
+    +'・売買代金 '+liquidityJa(s.avg_trading_value_20d)+'・100株 約'+yen(s.price*100)+'</div>'
+    +(r.warnings&&r.warnings.length?'<p class="small">注意：'+esc(r.warnings.join("／"))+'</p>':"")
+    +(!r.buyable?'<p class="small">見送り理由：'+esc(r.reasons.join("／"))+'</p>':"")+'</div>';
   }).join("")+'</div>';
 }
 function viewProp(h){
@@ -384,11 +429,11 @@ function viewProp(h){
     html+='<div class="card"><h2>買い候補（新規）</h2>'+pr.buys.map(function(s){
       return '<div class="item" style="margin-bottom:10px"><div class="name">'+esc(s.name)+'<span class="code">'+esc(s.code)+'</span></div>'+
       '<div class="grid"><div><div class="l">株価（目安）</div><div class="v">'+num(s.price)+'円</div></div>'+
-      '<div><div class="l">利回り</div><div class="v">'+num(s.yield,2)+'%</div></div>'+
+      '<div><div class="l">予想利回り</div><div class="v">'+num(s.forecast_yield!=null?s.forecast_yield:s.yield,2)+'%</div></div>'+
       '<div><div class="l">品質</div><div class="v">'+num(s.quality)+'点</div></div>'+
       '<div><div class="l">情勢スコア</div><div class="v">'+(s.situation&&s.situation.score!=null?num(s.situation.score)+"点":"—")+'</div></div></div>'+
       (s.situation&&s.situation.score!=null?'<p class="small">'+esc(situationLabel(s.situation.verdict))+'：'+esc(situationWhy(s.situation))+'</p>':"")+'</div>';
-    }).join("")+'<p class="small">条件：配当の質・財務チェック合格、品質85点以上、利回り3%以上、割安度が妥当以上。順位には情勢スコア（下落の理由が会社固有か市場全体か）も反映しています。採点は毎晩、その日の終値で更新されます。</p></div>';
+    }).join("")+'<p class="small">条件：配当の質・財務チェック合格、品質85点以上、予想利回り3%以上、割安度が妥当以上、売買代金1日5,000万円以上、大きな減益予想なし。順位には情勢スコア（下落の理由が会社固有か市場全体か）も反映しています。採点は毎晩、その日の終値で更新されます。</p></div>';
   }
   return html+rankingHtml(h)+noteHtml();
 }
