@@ -197,10 +197,16 @@ function buyRanking(items,heldCodes){
     else if(s.avg_trading_value_20d<50000000){
       penalty+=s.avg_trading_value_20d<10000000?10:5;
       reasons.push("流動性が低い（20日平均売買代金"+liquidityJa(s.avg_trading_value_20d)+"、基準約5000万円/日未満）")}
+    else if(s.avg_trading_value_20d<100000000){
+      var lp=(100000000-s.avg_trading_value_20d)/100000000*5;penalty+=lp;
+      warnings.push("流動性は基準ぎりぎり（20日平均売買代金"+liquidityJa(s.avg_trading_value_20d)+"、減点"+num(lp,1)+"）")}
     if(s.high52_dist_pct!=null&&s.high52_dist_pct>=-3){penalty+=4;
       warnings.push("52週高値圏（高値から"+num(s.high52_dist_pct,1)+"%）で割高に注意")}
     if(s.return_20d_pct!=null&&s.return_20d_pct>=15){penalty+=4;
       warnings.push("直近20日で+"+num(s.return_20d_pct,1)+"%急騰、高値づかみに注意")}
+    else if(s.return_20d_pct!=null&&s.return_20d_pct>=5){
+      var rp=Math.min(3,(s.return_20d_pct-5)*0.3);penalty+=rp;
+      warnings.push("直近20日で+"+num(s.return_20d_pct,1)+"%上昇中（減点"+num(rp,1)+"）")}
     if(s.forecast_net_change_pct!=null&&s.forecast_net_change_pct<=-5){
       penalty+=Math.min(8,Math.abs(s.forecast_net_change_pct)/2);
       reasons.push("純利益予想が前期比"+num(s.forecast_net_change_pct,1)+"%の減益予想")}
