@@ -230,7 +230,7 @@ function buyRanking(items,heldCodes){
       breakdown:{valuation:valPts,yield:yp,position:posPts,situation:sitPts,quality:qualPts,penalty:-penalty},
       reasons:reasons,warnings:warnings,yieldUsed:y,yieldBasis:basis});
   });
-  out.sort(function(a,b){return b.score-a.score});
+  out.sort(function(a,b){return (b.buyable-a.buyable)||(b.score-a.score)});
   return out.slice(0,30);
 }
 function proposals(holdings,bycode,items){
@@ -404,7 +404,7 @@ function rankingHtml(h){
   var held={};h.forEach(function(x){held[x.code]=1});
   var rank=buyRanking(DATA.items,held);
   if(!rank.length)return "";
-  return '<div class="card"><h2>買い時ランキング</h2><p class="small">今買う理由の強さで順位付け。買い時スコア＝割安度30・予想利回り25・株価位置（52週高値からの下落）15・情勢15・会社の質15。割高（割安度40未満）と質80点未満は総合上限69点で上位に来ません。利回りは会社の予想配当ベースです（記念・特別配当を含む実績では水増ししません）。「買い可」は配当の質・財務チェック合格、品質85点以上、予想利回り3.0%以上、割安度が妥当以上、売買代金が1日5,000万円以上、大きな減益予想なし、の全てを満たす銘柄だけです。上位でも条件を満たさない銘柄は見送りです。</p>'+
+  return '<div class="card"><h2>買い時ランキング</h2><p class="small">今買う理由の強さで順位付け。買い時スコア＝割安度30・予想利回り25・株価位置（52週高値からの下落）15・情勢15・会社の質15。割高（割安度40未満）と質80点未満は総合上限69点で上位に来ません。利回りは会社の予想配当ベースです（記念・特別配当を含む実績では水増ししません）。「買い可」は配当の質・財務チェック合格、品質85点以上、予想利回り3.0%以上、割安度が妥当以上、売買代金が1日5,000万円以上、大きな減益予想なし、の全てを満たす銘柄だけです。買い可の銘柄を上位に固め、見送りはその下に理由付きで並べます。</p>'+
   rank.map(function(r,i){
     var s=r.s;
     return '<div class="item" style="margin-bottom:10px"><div class="name">'+(i+1)+'位 '+esc(s.name)+'<span class="code">'+esc(s.code)+'</span> '+(r.buyable?'<span class="badge ok">買い可</span>':'<span class="badge warn">見送り</span>')+'<span style="float:right"><b>'+num(r.score)+'</b>点</span></div>'+
