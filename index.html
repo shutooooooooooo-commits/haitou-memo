@@ -63,7 +63,7 @@ input{width:100%;font:inherit;font-size:1.1rem;padding:16px;border-radius:14px;b
 .screen img{width:88px;height:88px;margin:0 auto 16px;display:block}
 .screen h1{font-size:1.35rem;text-align:center;margin:0 0 8px}
 .badge{display:inline-block;font-size:.72rem;font-weight:700;padding:2px 9px;border-radius:999px;background:var(--sub);color:var(--muted);margin-right:4px}
-.badge.ok{background:#e3f2e6;color:#1c6b34}.badge.warn{background:#fdf0d8;color:#8a5a00}
+.badge.ok{background:#e3f2e6;color:#1c6b34}.badge.warn{background:#fdf0d8;color:#8a5a00}.badge.v-strong{background:#1c6b34;color:#fff}.badge.v-buy{background:#e3f2e6;color:#1c6b34}.badge.v-watch{background:#fdf0d8;color:#8a5a00}.badge.v-sell{background:#fde3e3;color:#a11}.badge.v-weak{background:#a11;color:#fff}
 .note{background:#fff4d6;color:#7a5200;border-radius:12px;padding:12px 14px;font-size:.88rem;margin-bottom:14px}
 @media (prefers-color-scheme:dark){.note{background:#3d3218;color:#f2c95b}}
 .pair{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:stretch;margin-top:10px}
@@ -166,9 +166,16 @@ function buyRank(s){
   var d=(s.situation&&s.situation.score!=null)?(s.situation.score-50)*0.3:0;
   return s.quality+(s.forecast_yield!=null?s.forecast_yield:s.yield)*3+d;
 }
-/* 買い時ランキング (2026-12-17作り替え): 本人版エンジンと同じ採点。
-   割安度30・予想利回り25・株価位置15・情勢15・会社の質15。
-   質80未満と割高(割安度40未満)は総合上限69。利回りは予想DPSベース。 */
+/* 買い推奨ランキング (2026-12-17夜作り替え): 本人版エンジンと同じ採点。
+   基礎点=割安度30・予想利回り25・株価位置15・情勢15・会社の質15。
+   ゲート不合格は減点、全通過(買い可)は+10。並びは得点降順のみ。 */
+function verdictFor(score){
+  if(score>=75)return "強気買い";if(score>=65)return "買い推奨";
+  if(score>=50)return "監視";if(score>=35)return "売り推奨";return "弱気売り";}
+function verdictBadge(v){
+  var cls={"強気買い":"v-strong","買い推奨":"v-buy","監視":"v-watch","売り推奨":"v-sell","弱気売り":"v-weak"}[v]||"warn";
+  return '<span class="badge '+cls+'">'+esc(v)+'</span>';}
+function recFor(s){var r=buyRanking([s],{});return r.length?r[0]:null}
 function liquidityJa(v){
   if(v==null)return "未確認";
   if(v>=100000000)return "約"+num(v/100000000,1)+"億円/日";
@@ -222,15 +229,31 @@ function buyRanking(items,heldCodes){
     if(y<3)reasons.push((basis==="forecast"?"予想":"実績")+"利回り"+num(y,2)+"%が3.0%未満");
     if(s.valuation==null)reasons.push("割安度が未算出");
     else if(s.valuation<40)reasons.push("割高（割安度"+num(s.valuation)+"が妥当水準40未満）");
-    var cappedFrom=null,capReason=null;
-    if(s.valuation!=null&&s.valuation<40)capReason="割高";
-    if(s.quality<80)capReason=capReason?capReason+"・質80点未満":"会社の質が80点未満";
-    if(capReason&&score>69){cappedFrom=Math.round(score*10)/10;score=69}
-    out.push({s:s,score:Math.round(score*10)/10,cappedFrom:cappedFrom,capReason:cappedFrom?capReason:null,buyable:!reasons.length,
+    var baseScore=score,ded=[];
+    function addDed(label,pts){if(pts>0)ded.push({label:label,points:-Math.round(pts*10)/10})}
+    if(s.screen_a!=="pass")addDed("配当の質チェック（A）不合格",20);
+    if(s.screen_b!=="pass")addDed("財務チェック（B）不合格",20);
+    if(s.quality<85)addDed("品質"+num(s.quality)+"点が85点未満",85-s.quality);
+    if(y<3)addDed("利回り"+num(y,2)+"%が3.0%未満",(3-y)*8);
+    if(s.valuation==null)addDed("割安度が未算出",15);
+    else if(s.valuation<40)addDed("割高（割安度"+num(s.valuation)+"）",(40-s.valuation)*0.7);
+    if(s.avg_trading_value_20d==null||s.avg_trading_value_20d<50000000)addDed("流動性が基準未満・未確認",10);
+    if(basis==="actual")addDed("予想配当が未取得",10);
+    if((s.forecast_net_change_pct!=null&&s.forecast_net_change_pct<=-5)||(s.forecast_op_change_pct!=null&&s.forecast_op_change_pct<0))addDed("減益予想",8);
+    if(y>6)addDed("利回りが高すぎる",8);
+    var dedTotal=ded.reduce(function(a,d){return a-d.points},0);
+    if(dedTotal>30){ded.push({label:"減点上限30点による調整",points:Math.round((dedTotal-30)*10)/10});dedTotal=30}
+    var buyable=!reasons.length,bonus=buyable?10:0;
+    score=score-dedTotal+bonus;
+    if(buyable&&score<65){bonus+=65-score;score=65}
+    if(!buyable&&score>64.9){ded.push({label:"ゲート不合格のため買い推奨帯に入れない",points:Math.round((64.9-score)*10)/10});score=64.9}
+    score=Math.max(0,Math.min(100,score));
+    out.push({s:s,score:Math.round(score*10)/10,baseScore:Math.round(baseScore*10)/10,
+      gateDeductions:ded,gateBonus:bonus,verdict:verdictFor(score),buyable:buyable,
       breakdown:{valuation:valPts,yield:yp,position:posPts,situation:sitPts,quality:qualPts,penalty:-penalty},
       reasons:reasons,warnings:warnings,yieldUsed:y,yieldBasis:basis});
   });
-  out.sort(function(a,b){return (b.buyable-a.buyable)||(b.score-a.score)});
+  out.sort(function(a,b){return b.score-a.score});
   return out.slice(0,30);
 }
 function proposals(holdings,bycode,items){
@@ -253,7 +276,7 @@ function proposals(holdings,bycode,items){
   });
   return {sells:sells,buys:buys.slice(0,3),pairs:pairs};
 }
-globalThis.FAM={computePortfolio:computePortfolio,proposals:proposals,divMonths:divMonths,sellReasons:sellReasons,buyCandidates:buyCandidates,netProceeds:netProceeds,divAfterTax:divAfterTax,buyRank:buyRank,buyRanking:buyRanking,yutaiValue:yutaiValue,sectorAgg:sectorAgg,calendarInfo:calendarInfo,rightsMonths:rightsMonths};
+globalThis.FAM={computePortfolio:computePortfolio,proposals:proposals,divMonths:divMonths,sellReasons:sellReasons,buyCandidates:buyCandidates,netProceeds:netProceeds,divAfterTax:divAfterTax,buyRank:buyRank,buyRanking:buyRanking,verdictFor:verdictFor,recFor:recFor,yutaiValue:yutaiValue,sectorAgg:sectorAgg,calendarInfo:calendarInfo,rightsMonths:rightsMonths};
 
 /* ---- 暗号化データの復号 ---- */
 function b64ToBytes(b){var bin=atob(b),a=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);return a}
@@ -365,7 +388,8 @@ function viewHold(h,p){
   var html='<button class="btn primary" id="add">＋ 株を追加する</button>';
   if(!h.length)html+='<div class="card"><p>まだ保有がありません。「株を追加する」から入れてください。</p></div>';
   p.rows.forEach(function(r){
-    html+='<div class="item"><div class="name">'+esc(r.s.name)+'<span class="code">'+esc(r.h.code)+'</span></div>'+
+    var rec=recFor(r.s);
+    html+='<div class="item"><div class="name">'+esc(r.s.name)+'<span class="code">'+esc(r.h.code)+'</span>'+(rec?' '+verdictBadge(rec.verdict)+'<span class="small">買い推奨得点 '+num(rec.score)+'点</span>':'')+'</div>'+
     '<div class="grid"><div><div class="l">株数</div><div class="v">'+num(r.h.shares)+'株</div></div>'+
     '<div><div class="l">評価額</div><div class="v">'+yen(r.value)+'</div></div>'+
     '<div><div class="l">年間配当</div><div class="v">'+yen(r.div)+'</div></div>'+
@@ -404,10 +428,10 @@ function rankingHtml(h){
   var held={};h.forEach(function(x){held[x.code]=1});
   var rank=buyRanking(DATA.items,held);
   if(!rank.length)return "";
-  return '<div class="card"><h2>買い時ランキング</h2><p class="small">今買う理由の強さで順位付け。買い時スコア＝割安度30・予想利回り25・株価位置（52週高値からの下落）15・情勢15・会社の質15。割高（割安度40未満）と質80点未満は総合上限69点で上位に来ません。利回りは会社の予想配当ベースです（記念・特別配当を含む実績では水増ししません）。「買い可」は配当の質・財務チェック合格、品質85点以上、予想利回り3.0%以上、割安度が妥当以上、売買代金が1日5,000万円以上、大きな減益予想なし、の全てを満たす銘柄だけです。買い可の銘柄を上位に固め、見送りはその下に理由付きで並べます。</p>'+
+  return  '<div class="card"><h2>買い推奨ランキング</h2><p class="small">買い推奨得点の高い順です。得点＝基礎点（割安度30・予想利回り25・株価位置15・情勢15・会社の質15）から厳格ゲート不合格を減点し、全ゲート通過（買い可）は+10点。判定：75点以上=強気買い／65点以上=買い推奨／50点以上=監視／35点以上=売り推奨／35点未満=弱気売り。利回りは会社の予想配当ベースです。</p>'+
   rank.map(function(r,i){
     var s=r.s;
-    return '<div class="item" style="margin-bottom:10px"><div class="name">'+(i+1)+'位 '+esc(s.name)+'<span class="code">'+esc(s.code)+'</span> '+(r.buyable?'<span class="badge ok">買い可</span>':'<span class="badge warn">見送り</span>')+'<span style="float:right"><b>'+num(r.score)+'</b>点</span></div>'+
+    return '<div class="item" style="margin-bottom:10px"><div class="name">'+(i+1)+'位 '+esc(s.name)+'<span class="code">'+esc(s.code)+'</span> '+verdictBadge(r.verdict)+(r.buyable?'<span class="badge ok">買い可</span>':'<span class="badge warn">見送り</span>')+'<span style="float:right"><b>'+num(r.score)+'</b>点</span></div>'+
     '<div class="small">株価 '+num(s.price)+'円・'+(r.yieldBasis==="forecast"?'予想利回り ':'実績利回り（予想未取得）')+num(r.yieldUsed,2)+'%'
     +(s.forecast_dps!=null?'（予想配当'+num(s.forecast_dps,0)+'円）':'')
     +'・割安度 '+(s.valuation!=null?num(s.valuation):"—")+(s.high52_dist_pct!=null?'・高値から'+num(s.high52_dist_pct,1)+'%':'')+'・会社の質 '+num(s.quality)+'点'
@@ -415,7 +439,7 @@ function rankingHtml(h){
     +'・売買代金 '+liquidityJa(s.avg_trading_value_20d)+'・100株 約'+yen(s.price*100)+'</div>'
     +(r.warnings&&r.warnings.length?'<p class="small">注意：'+esc(r.warnings.join("／"))+'</p>':"")
     +'<div class="small">内訳：割安 '+num(r.breakdown.valuation)+'／利回り '+num(r.breakdown.yield)+'／株価位置 '+num(r.breakdown.position)+'／情勢 '+num(r.breakdown.situation)+'／質 '+num(r.breakdown.quality)+(r.breakdown.penalty?'／減点 '+num(r.breakdown.penalty):'')+'</div>'
-    +(r.cappedFrom?'<p class="small">'+esc(r.capReason)+'のため総合スコアは'+num(r.cappedFrom)+'点から69点に上限を適用</p>':"")
+    +'<div class="small">基礎点 '+num(r.baseScore)+'点'+(r.gateBonus?'／全ゲート通過 +'+num(r.gateBonus)+'点':'')+(r.gateDeductions.length?'／ゲート減点：'+esc(r.gateDeductions.map(function(d){return d.label+' '+num(d.points)+'点'}).join("、")):'')+'</div>'
     +(!r.buyable?'<p class="small">見送り理由：'+esc(r.reasons.join("／"))+'</p>':"")+'</div>';
   }).join("")+'</div>';
 }
