@@ -433,7 +433,7 @@ function rankingHtml(h){
   var held={};h.forEach(function(x){held[x.code]=1});
   var rank=buyRanking(DATA.items,held);
   if(!rank.length)return "";
-  return  '<div class="card"><h2>買い推奨ランキング</h2><p class="small">買い推奨得点の高い順です。得点＝基礎点（割安度30・予想利回り25・株価位置15・情勢15・会社の質15）から厳格ゲート不合格を減点し、全ゲート通過（買い可）は+10点。判定：75点以上=強気買い／65点以上=買い推奨／50点以上=監視／35点以上=売り推奨／35点未満=弱気売り。利回りは会社の予想配当ベースです。</p>'+
+  return  '<div class="card"><h2>買い推奨ランキング</h2><p class="small">買い推奨得点の高い順です。得点＝基礎点（割安度30・予想利回り25・株価位置15・情勢15・会社の質15）から、配当・財務チェック不合格や流動性の低さなどの重大な問題を減点したものです（ボーナスなし。重大な問題がある銘柄は64.9点以下）。判定：75点以上=強気買い／65点以上=買い推奨／50点以上=監視／35点以上=売り推奨／35点未満=弱気売り。利回りは会社の予想配当ベースです。※この得点は「その銘柄を買ってよいか」の目安で、入れ替え提案とは基準が別です。入れ替え提案は、売る理由がはっきりある保有と買い候補（配当・財務チェック合格、会社の質75点以上など）を組み合わせ、売る時の税金・手数料を引いた手取りと配当の変化を見て出します。だから買い推奨得点が75点未満でも65点以上なら「買い推奨」ですし、逆に得点が高くても入れ替え提案にならないことがあります。ここの「75点以上＝強気買い」と、買い候補の「会社の質75点以上」も別の数字です。</p>'+
   rank.map(function(r,i){
     var s=r.s;
     return '<div class="item" style="margin-bottom:10px"><div class="name">'+(i+1)+'位 '+esc(s.name)+'<span class="code">'+esc(s.code)+'</span> '+verdictBadge(r.verdict)+(r.buyable?'<span class="badge ok">買い可</span>':'<span class="badge warn">見送り</span>')+'<span style="float:right"><b>'+num(r.score)+'</b>点</span></div>'+
@@ -449,8 +449,8 @@ function rankingHtml(h){
   }).join("")+'</div>';
 }
 function viewProp(h){
-  if(!h.length)return '<div class="card"><h2>入れ替え提案</h2><p>保有を入れると提案が出ます。</p><button class="btn primary" id="tohold">保有を入れる</button></div>'+rankingHtml(h)+noteHtml();
-  var pr=proposals(h,BYCODE,DATA.items),html='<div class="card"><h2>入れ替え提案（毎晩採点）</h2><p class="small">全銘柄を毎晩採点した品質・財務・配当のチェックから機械的に出した目安です。必ずしも売買をおすすめするものではありません。</p></div>';
+  if(!h.length)return '<div class="card"><h2>入れ替え提案</h2><p>保有を入れると提案が出ます。</p><p class="small">入れ替え提案は、下の買い推奨ランキングとは別の基準です（売る理由がはっきりある保有と買い候補を組み合わせ、税金・手数料を引いた手取りと配当の変化を見ます）。買い推奨得点が75点未満でも65点以上なら「買い推奨」です。</p><button class="btn primary" id="tohold">保有を入れる</button></div>'+rankingHtml(h)+noteHtml();
+  var pr=proposals(h,BYCODE,DATA.items),html='<div class="card"><h2>入れ替え提案（毎晩採点）</h2><p class="small">全銘柄を毎晩採点した品質・財務・配当のチェックから機械的に出した目安です。必ずしも売買をおすすめするものではありません。※入れ替え提案は、下の買い推奨ランキングとは別の基準です。売る理由がはっきりある保有（品質の低さ・チェック不合格・配当が減る傾向など）と、買い候補（配当・財務チェック合格、会社の質75点以上、予想利回り3%以上など）を組み合わせ、売る時の税金・手数料を引いた手取りと配当の変化を見て出します。買い推奨得点の「75点以上＝強気買い」と、買い候補の「会社の質75点以上」は別の数字で、得点が75点未満でも65点以上なら「買い推奨」です。</p></div>';
   if(pr.pairs.length){
     pr.pairs.forEach(function(pair){
       html+='<div class="item"><div class="pair"><div class="side"><div class="tag">売り候補</div><b>'+esc(pair.sell.s.name)+'</b><div class="small">'+num(pair.sell.h.shares)+'株・'+yen(pair.sell.value)+'<br>年間配当 '+yen(pair.sell.div)+'</div></div>'+
@@ -470,7 +470,7 @@ function viewProp(h){
       '<div><div class="l">会社の質</div><div class="v">'+num(s.quality)+'点</div></div>'+
       '<div><div class="l">情勢スコア</div><div class="v">'+(s.situation&&s.situation.score!=null?num(s.situation.score)+"点":"—")+'</div></div></div>'+
       (s.situation&&s.situation.score!=null?'<p class="small">'+esc(situationLabel(s.situation.verdict))+'：'+esc(situationWhy(s.situation))+'</p>':"")+'</div>';
-    }).join("")+'<p class="small">条件：配当の質・財務チェック合格、品質（未採点中立換算）75点以上、予想利回り3%以上、割安度が妥当以上、売買代金1日5,000万円以上、大きな減益予想なし。順位には情勢スコア（下落の理由が会社固有か市場全体か）も反映しています。採点は毎晩、その日の終値で更新されます。</p></div>';
+    }).join("")+'<p class="small">条件：配当の質・財務チェック合格、品質（未採点中立換算）75点以上（買い推奨得点の75点とは別の数字です）、予想利回り3%以上、割安度が妥当以上、売買代金1日5,000万円以上、大きな減益予想なし。順位には情勢スコア（下落の理由が会社固有か市場全体か）も反映しています。採点は毎晩、その日の終値で更新されます。</p></div>';
   }
   return html+rankingHtml(h)+noteHtml();
 }
