@@ -49,6 +49,10 @@ button{font:inherit;cursor:pointer}
 .btn.primary{background:var(--navy);color:#fff;border-color:var(--navy)}
 .btn.danger{color:var(--ng)}
 .btn.smallbtn{width:auto;display:inline-block;padding:10px 16px;margin:6px 6px 0 0;font-size:.92rem}
+.editrow{display:flex;gap:10px;margin-top:14px}
+.btn.edit{flex:2;min-height:56px;margin:0;background:#fbf1d6;border:2px solid var(--navy);font-size:1.05rem;font-weight:800}
+.btn.del{flex:1;min-height:56px;margin:0;font-size:1rem}
+.edit-hint{font-size:.95rem;font-weight:700;margin:2px 0 12px}
 label{display:block;font-weight:700;margin:16px 0 6px}
 select{width:100%;font:inherit;font-size:1.1rem;padding:16px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
 input{width:100%;font:inherit;font-size:1.1rem;padding:16px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
@@ -390,7 +394,7 @@ function sectorHtml(p){
 }
 function noteHtml(){return '<div class="note">株価は直近の営業日の終値（画面上部の日付）です。配当は実績にもとづく目安で、実際の配当とは違うことがあります。売買の判断はご自身でお願いします。</div>'}
 function viewHold(h,p){
-  var html='<button class="btn primary" id="add">＋ 株を追加する</button>';
+  var html='<button class="btn primary" id="add">＋ 株を追加する</button>'+(h.length?'<p class="edit-hint">株数を直すときは、下の各銘柄にある「✎ 保有を編集」を押してください。</p>':'');
   if(!h.length)html+='<div class="card"><p>まだ保有がありません。「株を追加する」から入れてください。</p></div>';
   p.rows.forEach(function(r){
     var rec=recFor(r.s);
@@ -405,14 +409,14 @@ function viewHold(h,p){
     '<div><div class="l">優待（年間換算）</div><div class="v">'+(r.benefit?yen(r.benefit):"—")+'</div></div>'+
     '<div><div class="l">業種</div><div class="v">'+esc(r.s.sector||"—")+'</div></div></div>'+
     (r.s.yutai?'<p class="small">優待：'+esc(r.s.yutai.content)+'（'+num(r.s.yutai.min_shares)+'株以上'+(r.s.yutai.months&&r.s.yutai.months.length?'・権利確定 '+r.s.yutai.months.join("・")+'月':'')+'）'+(r.s.yutai.note?' '+esc(r.s.yutai.note):'')+'</p>':"")+
-    '<button class="btn smallbtn" data-edit="'+esc(r.h.code)+'">直す</button>'+
-    '<button class="btn smallbtn danger" data-del="'+esc(r.h.code)+'">消す</button></div>';
+    '<div class="editrow"><button class="btn edit" data-edit="'+esc(r.h.code)+'">✎ 保有を編集</button>'+
+    '<button class="btn del danger" data-del="'+esc(r.h.code)+'">削除</button></div></div>';
   });
   return html;
 }
 function viewEdit(h){
   var cur=EDIT==="new"?null:h.filter(function(x){return x.code===EDIT})[0];
-  return '<div class="card"><h2>'+(cur?"保有を直す":"株を追加する")+'</h2>'+
+  return '<div class="card"><h2>'+(cur?"保有を編集":"株を追加する")+'</h2>'+
   (cur?'<p><b>'+esc((BYCODE[cur.code]||{}).name||cur.code)+'</b>（'+esc(cur.code)+'）</p>':
    '<label for="q">銘柄コード（4桁）か会社名</label><input id="q" type="text" inputmode="search" placeholder="例：7203 / トヨタ" autocomplete="off"><div id="suggest"></div><div id="picked" class="small" style="margin-top:8px"></div>')+
   '<label for="shares">株数</label><input id="shares" type="number" inputmode="numeric" placeholder="例：100" value="'+(cur?cur.shares:"")+'">'+
